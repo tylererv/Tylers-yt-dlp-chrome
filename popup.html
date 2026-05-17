@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>yt-dlp Command Builder</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <main class="popupShell">
+      <header class="appHeader">
+        <div>
+          <p class="eyebrow">yt-dlp</p>
+          <h1>Command Builder</h1>
+        </div>
+        <span class="statusBadge" id="pageStatus">Checking</span>
+      </header>
+
+      <section class="fieldGroup" aria-labelledby="currentUrlLabel">
+        <label id="currentUrlLabel" for="currentUrl">Current URL</label>
+        <input id="currentUrl" type="text" readonly>
+      </section>
+
+      <section class="fieldGroup" aria-labelledby="downloadPathLabel">
+        <label id="downloadPathLabel" for="downloadPath">Download path</label>
+        <input id="downloadPath" type="text" spellcheck="false" autocomplete="off">
+      </section>
+
+      <section class="rangeGroup" aria-labelledby="rangeLabel">
+        <div class="rangeHeader">
+          <label id="rangeLabel" for="rangeEnabled">Video range</label>
+          <label class="switchControl">
+            <input id="rangeEnabled" type="checkbox">
+            <span>Off</span>
+          </label>
+        </div>
+        <div class="rangeInputs" id="rangeInputs" hidden>
+          <label>
+            <span>Start</span>
+            <input id="rangeStart" type="text" value="0:00" inputmode="numeric" spellcheck="false">
+          </label>
+          <label>
+            <span>End</span>
+            <input id="rangeEnd" type="text" placeholder="end" inputmode="numeric" spellcheck="false">
+          </label>
+        </div>
+      </section>
+
+      <section class="fieldGroup" aria-labelledby="commandTemplateLabel">
+        <div class="labelRow">
+          <label id="commandTemplateLabel" for="commandTemplate">Custom command</label>
+          <span class="hint">{url} {downloadPath} {range}</span>
+        </div>
+        <textarea id="commandTemplate" spellcheck="false"></textarea>
+      </section>
+
+      <section class="fieldGroup" aria-labelledby="generatedCommandLabel">
+        <label id="generatedCommandLabel" for="generatedCommand">Generated command</label>
+        <textarea id="generatedCommand" readonly spellcheck="false"></textarea>
+      </section>
+
+      <footer class="actionBar">
+        <button class="secondaryButton" id="resetButton" type="button">Reset</button>
+        <button class="primaryButton" id="copyButton" type="button">Copy</button>
+      </footer>
+
+      <p class="messageText" id="messageText" role="status" aria-live="polite"></p>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

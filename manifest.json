@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "yt-dlp Command Builder",
+  "description": "Generate and copy custom yt-dlp commands from the current YouTube URL.",
+  "version": "1.0.0",
+  "action": {
+    "default_title": "yt-dlp Command Builder"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "popup.html"
+  },
+  "permissions": ["activeTab", "storage", "clipboardWrite", "sidePanel"],
+  "host_permissions": ["https://*.youtube.com/*", "https://youtu.be/*"]
+}
