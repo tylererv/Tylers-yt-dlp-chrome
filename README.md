@@ -1,6 +1,6 @@
 # Tyler's yt-dlp Command Builder Chrome Extension (Custom)
 
-This is a small Chrome extension that creates a copyable `yt-dlp` command from the active YouTube tab. It does not download media inside Chrome and it does not run `yt-dlp`; it only builds the command for your terminal.
+This is a small Chrome extension that creates a copyable `yt-dlp` command from the active YouTube or SoundCloud tab. It does not download media inside Chrome and it does not run `yt-dlp`; it only builds the command for your terminal.
 
 ## Install The Chrome Extension
 
@@ -19,7 +19,7 @@ This is a small Chrome extension that creates a copyable `yt-dlp` command from t
    - Click the puzzle-piece icon in Chrome.
    - Find **yt-dlp Command Builder**.
    - Click the pin icon.
-8. Open a YouTube page.
+8. Open a YouTube or SoundCloud page.
 9. Click the extension icon. The extension opens in Chrome's side panel.
 10. Review the generated command and click **Copy**.
 11. Paste the command into your terminal.
@@ -28,29 +28,58 @@ Chrome side panels stay open while you change tabs. This is intentional so you c
 
 ## Extension Usage
 
-The extension only generates commands on YouTube URLs:
+The extension only generates commands on supported media URLs.
+
+YouTube:
 
 - `youtube.com`
 - subdomains such as `www.youtube.com`, `music.youtube.com`, and `m.youtube.com`
 - `youtu.be`
 
-The custom command template supports these placeholders:
+SoundCloud:
+
+- `soundcloud.com`
+- subdomains such as `m.soundcloud.com`
+
+The YouTube custom command template supports these placeholders:
 
 ```text
 {url}
 {downloadPath}
 {range}
+{playlist}
 ```
 
-Default command:
+The SoundCloud custom command template supports these placeholders:
+
+```text
+{scurl}
+{range}
+```
+
+Default YouTube command:
 
 ```bash
 yt-dlp {url} \
   {range} \
+  {playlist} \
   -f "ba[ext=m4a]" \
   --embed-metadata \
   --embed-thumbnail \
   -o "{downloadPath}/Jellyfin_YouTube/%(uploader)s/%(title)s.%(ext)s"
+```
+
+Default SoundCloud command:
+
+```bash
+yt-dlp '{scurl}' \
+  {range} \
+  -x \
+  --audio-format mp3 \
+  --audio-quality 0 \
+  --embed-metadata \
+  --embed-thumbnail \
+  -o "$HOME/Music/Jellyfin_SoundCloud/%(title)s.%(ext)s"
 ```
 
 Default download path:
@@ -59,7 +88,16 @@ Default download path:
 $HOME/Music
 ```
 
-The download path and custom command are saved in Chrome local extension storage. The video range is not saved between sessions.
+The download path, custom commands, and playlist/list ignore setting are saved in Chrome local extension storage. YouTube and SoundCloud templates are saved separately. The video range is not saved between sessions.
+
+When **Ignore playlists/lists** is on, the generated command includes:
+
+```bash
+--no-playlist
+```
+
+This tells `yt-dlp` to download the current video instead of expanding a playlist or list URL.
+Custom templates can place this option with `{playlist}`; older templates without `{playlist}` get the option appended automatically when the toggle is on.
 
 ## Install Command-Line Tools
 
@@ -214,9 +252,9 @@ You still need to install `ffmpeg` separately unless your package manager instal
 
 ## Test A Generated Command
 
-1. Open a YouTube video in Chrome.
+1. Open a YouTube video or SoundCloud track in Chrome.
 2. Open the extension side panel.
-3. Confirm the generated command includes the current YouTube URL.
+3. Confirm the generated command includes the current media URL.
 4. Click **Copy**.
 5. Paste into your terminal.
 6. Run it.
@@ -227,6 +265,16 @@ If you enabled a range from `0:31` to `2:00`, the command should include:
 --download-sections '*0:31-2:00'
 ```
 
+The same range control is available for SoundCloud commands.
+
+If **Ignore playlists/lists** is enabled, the command should include:
+
+```bash
+--no-playlist
+```
+
+If you open a SoundCloud track, the command should use the SoundCloud default template and place the current SoundCloud URL into `{scurl}`.
+
 ## Privacy And Repository Safety
 
 This repository should not contain secrets, tokens, API keys, cookies, browser profiles, download history, or personal absolute paths.
@@ -234,7 +282,7 @@ This repository should not contain secrets, tokens, API keys, cookies, browser p
 Current privacy notes:
 
 - The extension reads the active tab URL only when its side panel is open.
-- The extension only generates commands for YouTube URLs.
+- The extension only generates commands for supported YouTube and SoundCloud URLs.
 - Saved settings are stored locally in Chrome extension storage.
 - The extension does not upload data.
 - The extension does not run `yt-dlp`.

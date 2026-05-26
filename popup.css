@@ -94,7 +94,8 @@ h1 {
   gap: 7px;
 }
 
-.rangeGroup {
+.rangeGroup,
+.optionGroup {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -104,7 +105,8 @@ h1 {
   background: var(--surfaceColor);
 }
 
-.rangeHeader {
+.rangeHeader,
+.optionHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;

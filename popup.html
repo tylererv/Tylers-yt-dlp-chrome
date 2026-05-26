@@ -46,10 +46,20 @@
         </div>
       </section>
 
+      <section class="optionGroup" aria-labelledby="playlistLabel">
+        <div class="optionHeader">
+          <label id="playlistLabel" for="ignorePlaylists">Ignore playlists/lists</label>
+          <label class="switchControl">
+            <input id="ignorePlaylists" type="checkbox">
+            <span>Off</span>
+          </label>
+        </div>
+      </section>
+
       <section class="fieldGroup" aria-labelledby="commandTemplateLabel">
         <div class="labelRow">
           <label id="commandTemplateLabel" for="commandTemplate">Custom command</label>
-          <span class="hint">{url} {downloadPath} {range}</span>
+          <span class="hint" id="templateHint">{url} {downloadPath} {range} {playlist}</span>
         </div>
         <textarea id="commandTemplate" spellcheck="false"></textarea>
       </section>

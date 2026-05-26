@@ -1,24 +1,45 @@
 const storageKeys = {
   commandTemplate: "commandTemplate",
-  downloadPath: "downloadPath"
+  downloadPath: "downloadPath",
+  ignorePlaylists: "ignorePlaylists",
+  soundCloudCommandTemplate: "soundCloudCommandTemplate"
 };
 
 const defaultDownloadPath = "$HOME/Music";
+const defaultIgnorePlaylists = true;
+const supportedPlatforms = {
+  soundCloud: "soundCloud",
+  youTube: "youTube"
+};
 
-const defaultCommandTemplate = `yt-dlp {url} \\
+const defaultYouTubeCommandTemplate = `yt-dlp {url} \\
   {range} \\
+  {playlist} \\
   -f "ba[ext=m4a]" \\
   --embed-metadata \\
   --embed-thumbnail \\
   -o "{downloadPath}/Jellyfin_YouTube/%(uploader)s/%(title)s.%(ext)s"`;
 
+const defaultSoundCloudCommandTemplate = `yt-dlp '{scurl}' \\
+  {range} \\
+  -x \\
+  --audio-format mp3 \\
+  --audio-quality 0 \\
+  --embed-metadata \\
+  --embed-thumbnail \\
+  -o "$HOME/Music/Jellyfin_SoundCloud/%(title)s.%(ext)s"`;
+
 const currentUrlInput = document.getElementById("currentUrl");
 const downloadPathInput = document.getElementById("downloadPath");
 const rangeEnabledInput = document.getElementById("rangeEnabled");
+const rangeGroup = document.querySelector(".rangeGroup");
 const rangeInputs = document.getElementById("rangeInputs");
 const rangeStartInput = document.getElementById("rangeStart");
 const rangeEndInput = document.getElementById("rangeEnd");
+const ignorePlaylistsInput = document.getElementById("ignorePlaylists");
+const playlistGroup = document.querySelector(".optionGroup");
 const commandTemplateInput = document.getElementById("commandTemplate");
+const templateHint = document.getElementById("templateHint");
 const generatedCommandInput = document.getElementById("generatedCommand");
 const copyButton = document.getElementById("copyButton");
 const resetButton = document.getElementById("resetButton");
@@ -26,7 +47,8 @@ const pageStatus = document.getElementById("pageStatus");
 const messageText = document.getElementById("messageText");
 
 let activeUrl = "";
-let isYouTubePage = false;
+let activePlatform = "";
+let savedSettings = {};
 
 document.addEventListener("DOMContentLoaded", initializePopup);
 downloadPathInput.addEventListener("input", handleSettingsInput);
@@ -34,17 +56,19 @@ commandTemplateInput.addEventListener("input", handleSettingsInput);
 rangeEnabledInput.addEventListener("change", handleRangeToggle);
 rangeStartInput.addEventListener("input", renderGeneratedCommand);
 rangeEndInput.addEventListener("input", renderGeneratedCommand);
+ignorePlaylistsInput.addEventListener("change", handlePlaylistToggle);
 copyButton.addEventListener("click", copyGeneratedCommand);
 resetButton.addEventListener("click", resetSettings);
 
 async function initializePopup() {
-  const savedSettings = await getSavedSettings();
+  savedSettings = await getSavedSettings();
   downloadPathInput.value = savedSettings.downloadPath;
-  commandTemplateInput.value = savedSettings.commandTemplate;
+  ignorePlaylistsInput.checked = savedSettings.ignorePlaylists;
+  updateSwitchLabel(ignorePlaylistsInput);
 
   activeUrl = await getActiveTabUrl();
-  isYouTubePage = isAllowedYouTubeUrl(activeUrl);
-  currentUrlInput.value = isYouTubePage ? activeUrl : "Not a YouTube page";
+  activePlatform = getSupportedPlatform(activeUrl);
+  commandTemplateInput.value = getCurrentCommandTemplate();
 
   updatePageState();
   renderGeneratedCommand();
@@ -55,13 +79,17 @@ function getSavedSettings() {
   return new Promise((resolve) => {
     chrome.storage.local.get(
       {
-        [storageKeys.commandTemplate]: defaultCommandTemplate,
-        [storageKeys.downloadPath]: defaultDownloadPath
+        [storageKeys.commandTemplate]: defaultYouTubeCommandTemplate,
+        [storageKeys.downloadPath]: defaultDownloadPath,
+        [storageKeys.ignorePlaylists]: defaultIgnorePlaylists,
+        [storageKeys.soundCloudCommandTemplate]: defaultSoundCloudCommandTemplate
       },
       (items) => {
         resolve({
           commandTemplate: items[storageKeys.commandTemplate],
-          downloadPath: items[storageKeys.downloadPath]
+          downloadPath: items[storageKeys.downloadPath],
+          ignorePlaylists: items[storageKeys.ignorePlaylists],
+          soundCloudCommandTemplate: items[storageKeys.soundCloudCommandTemplate]
         });
       }
     );
@@ -73,24 +101,42 @@ async function getActiveTabUrl() {
   return tabs[0]?.url || "";
 }
 
-function isAllowedYouTubeUrl(url) {
+function getSupportedPlatform(url) {
   try {
     const parsedUrl = new URL(url);
     const hostName = parsedUrl.hostname.toLowerCase();
-    return hostName === "youtu.be" || hostName === "youtube.com" || hostName.endsWith(".youtube.com");
+
+    if (hostName === "youtu.be" || hostName === "youtube.com" || hostName.endsWith(".youtube.com")) {
+      return supportedPlatforms.youTube;
+    }
+
+    if (hostName === "soundcloud.com" || hostName.endsWith(".soundcloud.com")) {
+      return supportedPlatforms.soundCloud;
+    }
+
+    return "";
   } catch {
-    return false;
+    return "";
   }
 }
 
 function updatePageState() {
-  pageStatus.classList.toggle("isReady", isYouTubePage);
-  pageStatus.classList.toggle("isBlocked", !isYouTubePage);
-  pageStatus.textContent = isYouTubePage ? "YouTube" : "Not YouTube";
-  copyButton.disabled = !isYouTubePage;
+  const hasSupportedPlatform = Boolean(activePlatform);
 
-  if (!isYouTubePage) {
-    setMessage("Open a YouTube page to generate a command.");
+  pageStatus.classList.toggle("isReady", hasSupportedPlatform);
+  pageStatus.classList.toggle("isBlocked", !hasSupportedPlatform);
+  pageStatus.textContent = getPlatformLabel();
+  copyButton.disabled = !hasSupportedPlatform;
+  currentUrlInput.value = hasSupportedPlatform ? activeUrl : "Not a supported page";
+  rangeGroup.hidden = !hasSupportedPlatform;
+  playlistGroup.hidden = activePlatform !== supportedPlatforms.youTube;
+  downloadPathInput.disabled = activePlatform === supportedPlatforms.soundCloud;
+  templateHint.textContent = activePlatform === supportedPlatforms.soundCloud
+    ? "{scurl} {range}"
+    : "{url} {downloadPath} {range} {playlist}";
+
+  if (!hasSupportedPlatform) {
+    setMessage("Open a YouTube or SoundCloud page to generate a command.");
     return;
   }
 
@@ -98,13 +144,14 @@ function updatePageState() {
 }
 
 function handleSettingsInput() {
+  updateSavedCommandTemplate();
   renderGeneratedCommand();
   saveSettings();
 }
 
 function handleRangeToggle() {
   rangeInputs.hidden = !rangeEnabledInput.checked;
-  rangeEnabledInput.nextElementSibling.textContent = rangeEnabledInput.checked ? "On" : "Off";
+  updateSwitchLabel(rangeEnabledInput);
 
   if (rangeEnabledInput.checked) {
     rangeStartInput.value = rangeStartInput.value || "0:00";
@@ -114,32 +161,53 @@ function handleRangeToggle() {
   renderGeneratedCommand();
 }
 
+function handlePlaylistToggle() {
+  updateSwitchLabel(ignorePlaylistsInput);
+  renderGeneratedCommand();
+  saveSettings();
+}
+
 function renderGeneratedCommand() {
-  if (!isYouTubePage) {
+  if (!activePlatform) {
     generatedCommandInput.value = "";
     return;
   }
 
-  const commandTemplate = commandTemplateInput.value || defaultCommandTemplate;
+  const commandTemplate = commandTemplateInput.value || getDefaultCommandTemplate();
   const downloadPath = downloadPathInput.value || defaultDownloadPath;
   const rangeCommand = getRangeCommand();
+  const playlistCommand = getPlaylistCommand();
   const commandWithPlaceholders = commandTemplate
     .replaceAll("{url}", shellQuote(activeUrl))
+    .replaceAll("{scurl}", activeUrl)
     .replaceAll("{downloadPath}", downloadPath)
-    .replaceAll("{range}", rangeCommand);
+    .replaceAll("{range}", rangeCommand)
+    .replaceAll("{playlist}", playlistCommand);
+
+  if (activePlatform !== supportedPlatforms.soundCloud) {
+    generatedCommandInput.value = cleanCommand(
+      appendMissingOptionalCommands(commandTemplate, commandWithPlaceholders, {
+        range: rangeCommand,
+        playlist: playlistCommand
+      })
+    );
+    return;
+  }
 
   generatedCommandInput.value = cleanCommand(
-    commandTemplate.includes("{range}") || !rangeCommand
-      ? commandWithPlaceholders
-      : `${commandWithPlaceholders} ${rangeCommand}`
+    appendMissingOptionalCommands(commandTemplate, commandWithPlaceholders, {
+      range: rangeCommand
+    })
   );
 }
 
 function saveSettings() {
   chrome.storage.local.set(
     {
-      [storageKeys.commandTemplate]: commandTemplateInput.value,
-      [storageKeys.downloadPath]: downloadPathInput.value
+      [storageKeys.commandTemplate]: savedSettings.commandTemplate || defaultYouTubeCommandTemplate,
+      [storageKeys.downloadPath]: downloadPathInput.value,
+      [storageKeys.ignorePlaylists]: ignorePlaylistsInput.checked,
+      [storageKeys.soundCloudCommandTemplate]: savedSettings.soundCloudCommandTemplate || defaultSoundCloudCommandTemplate
     },
     () => {
       setMessage("Saved.");
@@ -162,8 +230,17 @@ async function copyGeneratedCommand() {
 }
 
 function resetSettings() {
-  downloadPathInput.value = defaultDownloadPath;
-  commandTemplateInput.value = defaultCommandTemplate;
+  if (activePlatform === supportedPlatforms.soundCloud) {
+    savedSettings.soundCloudCommandTemplate = defaultSoundCloudCommandTemplate;
+    commandTemplateInput.value = defaultSoundCloudCommandTemplate;
+  } else {
+    downloadPathInput.value = defaultDownloadPath;
+    savedSettings.commandTemplate = defaultYouTubeCommandTemplate;
+    commandTemplateInput.value = defaultYouTubeCommandTemplate;
+    ignorePlaylistsInput.checked = defaultIgnorePlaylists;
+    updateSwitchLabel(ignorePlaylistsInput);
+  }
+
   renderGeneratedCommand();
   saveSettings();
   setMessage("Defaults restored.");
@@ -187,6 +264,27 @@ function getRangeCommand() {
   return `--download-sections ${shellQuote(`*${startTime}-${endTime}`)}`;
 }
 
+function getPlaylistCommand() {
+  return activePlatform === supportedPlatforms.youTube && ignorePlaylistsInput.checked ? "--no-playlist" : "";
+}
+
+function appendMissingOptionalCommands(commandTemplate, command, optionalCommands) {
+  return Object.entries(optionalCommands).reduce(
+    (currentCommand, [placeholderName, optionalCommand]) => {
+      if (commandTemplate.includes(`{${placeholderName}}`) || !optionalCommand) {
+        return currentCommand;
+      }
+
+      return `${currentCommand} ${optionalCommand}`;
+    },
+    command
+  );
+}
+
+function updateSwitchLabel(input) {
+  input.nextElementSibling.textContent = input.checked ? "On" : "Off";
+}
+
 function normalizeRangeTime(value) {
   return value.trim();
 }
@@ -208,9 +306,50 @@ function watchActiveTabChanges() {
 }
 
 async function refreshActiveTabUrl() {
+  const previousPlatform = activePlatform;
+
   activeUrl = await getActiveTabUrl();
-  isYouTubePage = isAllowedYouTubeUrl(activeUrl);
-  currentUrlInput.value = isYouTubePage ? activeUrl : "Not a YouTube page";
+  activePlatform = getSupportedPlatform(activeUrl);
+
+  if (activePlatform !== previousPlatform) {
+    commandTemplateInput.value = getCurrentCommandTemplate();
+  }
+
   updatePageState();
   renderGeneratedCommand();
+}
+
+function getCurrentCommandTemplate() {
+  if (activePlatform === supportedPlatforms.soundCloud) {
+    return savedSettings.soundCloudCommandTemplate || defaultSoundCloudCommandTemplate;
+  }
+
+  return savedSettings.commandTemplate || defaultYouTubeCommandTemplate;
+}
+
+function getDefaultCommandTemplate() {
+  return activePlatform === supportedPlatforms.soundCloud
+    ? defaultSoundCloudCommandTemplate
+    : defaultYouTubeCommandTemplate;
+}
+
+function getPlatformLabel() {
+  if (activePlatform === supportedPlatforms.youTube) {
+    return "YouTube";
+  }
+
+  if (activePlatform === supportedPlatforms.soundCloud) {
+    return "SoundCloud";
+  }
+
+  return "Unsupported";
+}
+
+function updateSavedCommandTemplate() {
+  if (activePlatform === supportedPlatforms.soundCloud) {
+    savedSettings.soundCloudCommandTemplate = commandTemplateInput.value;
+    return;
+  }
+
+  savedSettings.commandTemplate = commandTemplateInput.value;
 }
